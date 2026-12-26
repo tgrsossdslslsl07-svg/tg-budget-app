@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Планировщик бюджета</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --card: #ffffff;
+      --text: #18181b;
+      --subtext: #71717a;
+      --border: rgba(0, 0, 0, 0.08);
+      --input-bg: #f9fafb;
+      --nav-bg: rgba(255, 255, 255, 0.92);
+      --accent: #6366f1;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1117;
+        --card: #1a1d27;
+        --text: #f4f4f5;
+        --subtext: #a1a1aa;
+        --border: rgba(255, 255, 255, 0.09);
+        --input-bg: #13161f;
+        --nav-bg: rgba(26, 29, 39, 0.94);
+        --accent: #818cf8;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* Анимация переключения вкладок */
+    .tab-view {
+      display: none;
+      animation: fadeSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .tab-view.active {
+      display: block;
+    }
+
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Градиентные шапки */
+    .header-card {
+      border-radius: 22px;
+      padding: 18px 20px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.22);
+    }
+
+    .header-expenses { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+    .header-budgets { background: linear-gradient(135deg, #2563eb, #06b6d4); }
+    .header-savings { background: linear-gradient(135deg, #0d9488, #4f46e5); }
+    .header-debts   { background: linear-gradient(135deg, #ea580c, #e11d48); }
+    .header-history { background: linear-gradient(135deg, #4f46e5, #9333ea); }
+
+    .header-sub {
+      font-size: 12px;
+      opacity: 0.85;
+      margin-bottom: 2px;
+    }
+
+    .header-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+
+    .header-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    /* Карточки и формы */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+      transition: transform 0.15s ease;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .section-label {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 18px 0 10px;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .col-2 { flex: 2; }
+    .col-1 { flex: 1; }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--subtext);
+      margin-bottom: 5px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+    }
+
+    /* Кнопки */
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 15px;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-expenses { background: linear-gradient(135deg, #7c3aed, #ec4899); box-shadow: 0 6px 16px rgba(236, 72, 153, 0.3); }
+    .btn-budgets  { background: linear-gradient(135deg, #2563eb, #06b6d4); box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28); }
+    .btn-savings  { background: linear-gradient(135deg, #0d9488, #10b981); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.28); }
+    .btn-debts    { background: linear-gradient(135deg, #ea580c, #e11d48); box-shadow: 0 6px 16px rgba(225, 29, 72, 0.28); }
+
+    .btn-sm {
+      padding: 10px 12px;
+      font-size: 13px;
+      border-radius: 12px;
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+
+    .btn-icon-del {
+      background: rgba(239, 68, 68, 0.12);
+      color: #ef4444;
+      border: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .btn-icon-del:active { transform: scale(0.9); }
+
+    /* Прогресс-бар */
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: rgba(128, 128, 128, 0.18);
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Переключатель в разделе Долги */
+    .segmented {
+      display: flex;
+      background: var(--input-bg);
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      gap: 4px;
+    }
+
+    .seg-btn {
+      flex: 1;
+      padding: 10px 8px;
+      border: none;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      background: transparent;
+      color: var(--subtext);
+      transition: all 0.2s ease;
+    }
+
+    .seg-btn.active-to-me {
+      background: #10b981;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.3);
+    }
+
+    .seg-btn.active-by-me {
+      background: #f43f5e;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(244, 63, 94, 0.3);
+    }
+
+    /* Сводка по долгам */
+    .debt-summary {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .debt-box {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .debt-box-label {
+      font-size: 11px;
+      color: var(--subtext);
+      margin-bottom: 4px;
+    }
+
+    .debt-box-val {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    /* Бейджи и баннеры */
+    .badge {
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .banner-warn {
+      background: linear-gradient(135deg, #fef3c7, #ffedd5);
+      color: #78350f;
+      padding: 13px 14px;
+      border-radius: 15px;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--subtext);
+      font-size: 14px;
+      padding: 26px 12px;
+      font-style: italic;
+    }
+
+    /* Нижняя навигация (5 вкладок) */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+      z-index: 100;
+    }
+
+    .nav-item {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--subtext);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.2s, transform 0.15s;
+    }
+
+    .nav-item .nav-ico {
+      font-size: 20px;
+      line-height: 1;
+      padding: 4px 12px;
+      border-radius: 12px;
+      transition: background 0.2s;
+    }
+
+    .nav-item.active {
+      color: var(--accent);
+    }
+
+    .nav-item.active .nav-ico {
+      background: rgba(99, 102, 241, 0.15);
+      transform: translateY(-1px);
+    }
+
+    /* Модальное окно для копилок */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+      animation: fadeIn 0.18s ease;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 20px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Всплывающее уведомление */
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: #10b981;
+      color: #fff;
+      padding: 11px 18px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      z-index: 300;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      white-space: nowrap;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.error { background: #e11d48; }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast">Готово</div>
+
+  <div class="container">
+    <!-- ==================== ВКЛАДКА 1: ЗАТРАТЫ ==================== -->
+    <section id="tab-expenses" class="tab-view active">
+      <div class="header-card header-expenses">
+        <div>
+          <div class="header-sub">Быстрый учёт</div>
+          <div class="header-title">Новая трата</div>
+        </div>
+        <div class="header-icon">💸</div>
+      </div>
+
+      <div id="no-cat-banner" class="banner-warn" style="display:none;">
+        💡 Категорий пока нет. Перейдите во вкладку <b>«Бюджеты»</b> и создайте первую категорию.
+      </div>
+
+      <div class="card">
+        <div class="form-group">
+          <label>Категория бюджета</label>
+          <select id="exp-category"></select>
+        </div>
+        <div class="form-row">
+          <div class="col-2">
+            <label>Сумма</label>
+            <input id="exp-amount" type="number" inputmode="decimal" step="0.01" placeholder="0.00" />
+          </div>
+          <div class="col-1">
+            <label>Валюта</label>
+            <select id="exp-currency">
+              <option value="BYN">BYN</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="RUB">RUB</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Куда ушли деньги</label>
+          <input id="exp-comment" type="text" placeholder="Например: Евроопт, кофе, такси..." />
+        </div>
+        <button id="btn-add-expense" class="btn btn-expenses" onclick="addExpense()">
+          ➖ Списать расход
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 2: БЮДЖЕТЫ ==================== -->
+    <section id="tab-budgets" class="tab-view">
+      <div class="header-card header-budgets">
+        <div>
+          <div class="header-sub">Контроль лимитов</div>
+          <div class="header-title">Мои бюджеты</div>
+        </div>
+        <div class="header-icon">👛</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Новая категория</div>
+        <div class="form-group">
+          <label>Название</label>
+          <input id="cat-name" type="text" placeholder="Например: Еда, Транспорт" />
+        </div>
+        <div class="form-row">
+          <div class="col-2">
+            <label>Лимит</label>
+            <input id="cat-limit" type="number" inputmode="decimal" step="0.01" placeholder="1500" />
+          </div>
+          <div class="col-1">
+            <label>Валюта</label>
+            <select id="cat-currency">
+              <option value="BYN">BYN</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="RUB">RUB</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-budgets" onclick="createBudget()">➕ Создать категорию</button>
+      </div>
+
+      <div class="section-label">Активные лимиты</div>
+      <div id="budgets-list"></div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 3: НАКОПЛЕНИЯ ==================== -->
+    <section id="tab-savings" class="tab-view">
+      <div class="header-card header-savings">
+        <div>
+          <div class="header-sub">Всего в копилках (в эквиваленте)</div>
+          <div id="total-savings-val" class="header-title">0.00 BYN</div>
+        </div>
+        <div class="header-icon">🏖️</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Новая цель накопления</div>
+        <div class="form-group">
+          <label>На что копим</label>
+          <input id="goal-name" type="text" placeholder="Например: На море, Поездка, Телефон" />
+        </div>
+        <div class="form-row">
+          <div class="col-2">
+            <label>Целевая сумма</label>
+            <input id="goal-target" type="number" inputmode="decimal" step="0.01" placeholder="3000" />
+          </div>
+          <div class="col-1">
+            <label>Валюта</label>
+            <select id="goal-currency">
+              <option value="USD">USD</option>
+              <option value="BYN">BYN</option>
+              <option value="EUR">EUR</option>
+              <option value="RUB">RUB</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-savings" onclick="createGoal()">🎯 Создать копилку</button>
+      </div>
+
+      <div class="section-label">Мои цели</div>
+      <div id="savings-list"></div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 4: ДОЛГИ ==================== -->
+    <section id="tab-debts" class="tab-view">
+      <div class="header-card header-debts">
+        <div>
+          <div class="header-sub">Учёт займов</div>
+          <div class="header-title">Долги</div>
+        </div>
+        <div class="header-icon">🤝</div>
+      </div>
+
+      <div class="debt-summary">
+        <div class="debt-box">
+          <div class="debt-box-label">Мне должны (≈ BYN)</div>
+          <div id="sum-owed-to-me" class="debt-box-val" style="color:#10b981;">0.00 BYN</div>
+        </div>
+        <div class="debt-box">
+          <div class="debt-box-label">Я должен (≈ BYN)</div>
+          <div id="sum-owed-by-me" class="debt-box-val" style="color:#f43f5e;">0.00 BYN</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Добавить запись о долге</div>
+
+        <div class="segmented">
+          <button id="seg-to-me" class="seg-btn active-to-me" onclick="setDebtType('to_me')">
+            🟢 Мне должны
+          </button>
+          <button id="seg-by-me" class="seg-btn" onclick="setDebtType('by_me')">
+            🔴 Я должен
+          </button>
+        </div>
+
+        <div class="form-group">
+          <label id="debt-person-label">Кто должен (Имя / Фамилия)</label>
+          <input id="debt-person" type="text" placeholder="Например: Алексей Иванов" />
+        </div>
+
+        <div class="form-row">
+          <div class="col-2">
+            <label>Сумма</label>
+            <input id="debt-amount" type="number" inputmode="decimal" step="0.01" placeholder="100.00" />
+          </div>
+          <div class="col-1">
+            <label>Валюта</label>
+            <select id="debt-currency">
+              <option value="BYN">BYN</option>
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="RUB">RUB</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Почему (причина / за что)</label>
+          <input id="debt-reason" type="text" placeholder="Например: За ужин, на ремонт авто..." />
+        </div>
+
+        <button class="btn btn-debts" onclick="addDebt()">➕ Записать долг</button>
+      </div>
+
+      <div class="segmented" style="margin-top: 16px;">
+        <button id="filter-debt-all" class="seg-btn active-to-me" onclick="setDebtFilter('all')">Все</button>
+        <button id="filter-debt-to-me" class="seg-btn" onclick="setDebtFilter('to_me')">Мне должны</button>
+        <button id="filter-debt-by-me" class="seg-btn" onclick="setDebtFilter('by_me')">Я должен</button>
+      </div>
+
+      <div id="debts-list"></div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА 5: ИСТОРИЯ ==================== -->
+    <section id="tab-history" class="tab-view">
+      <div class="header-card header-history">
+        <div>
+          <div class="header-sub">Лента операций</div>
+          <div class="header-title">История трат</div>
+        </div>
+        <div class="header-icon">📜</div>
+      </div>
+
+      <div class="form-group">
+        <label>Фильтр по категории</label>
+        <select id="history-filter" onchange="renderHistory()"></select>
+      </div>
+
+      <div id="history-list"></div>
+    </section>
+  </div>
+
+  <!-- Нижняя навигация (5 вкладок) -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" onclick="switchTab('expenses', this)">
+      <span class="nav-ico">💸</span>
+      <span>Затраты</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('budgets', this)">
+      <span class="nav-ico">👛</span>
+      <span>Бюджеты</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('savings', this)">
+      <span class="nav-ico">🏖️</span>
+      <span>Копилки</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('debts', this)">
+      <span class="nav-ico">🤝</span>
+      <span>Долги</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('history', this)">
+      <span class="nav-ico">📜</span>
+      <span>История</span>
+    </button>
+  </nav>
+
+  <!-- Модальное окно для копилок -->
+  <div id="goal-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div id="modal-title" class="card-title" style="font-size:18px;">Пополнить цель</div>
+      <div class="form-row">
+        <div class="col-2">
+          <label>Сумма</label>
+          <input id="modal-amount" type="number" inputmode="decimal" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="col-1">
+          <label>Валюта</label>
+          <select id="modal-currency">
+            <option value="BYN">BYN</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+            <option value="RUB">RUB</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Комментарий</label>
+        <input id="modal-note" type="text" placeholder="Зарплата, подарок..." />
+      </div>
+      <div class="form-row" style="margin-bottom:0; margin-top:14px;">
+        <button class="btn btn-outline btn-sm" onclick="closeModal()">Отмена</button>
+        <button id="modal-confirm-btn" class="btn btn-savings btn-sm" onclick="confirmGoalAction()">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Инициализация Telegram WebApp SDK
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    function haptic(type = "light") {
+      try {
+        if (tg && tg.HapticFeedback) {
+          if (type === "success") tg.HapticFeedback.notificationOccurred("success");
+          else if (type === "error") tg.HapticFeedback.notificationOccurred("error");
+          else tg.HapticFeedback.impactOccurred("light");
+        }
+      } catch (e) {}
+    }
+
+    // Курсы валют относительно BYN
+    const RATES_TO_BYN = { BYN: 1.0, USD: 3.2, EUR: 3.5, RUB: 0.035 };
+
+    function convertCurrency(amount, fromCurr, toCurr) {
+      if (fromCurr === toCurr) return amount;
+      const inByn = amount * (RATES_TO_BYN[fromCurr] || 1.0);
+      return inByn / (RATES_TO_BYN[toCurr] || 1.0);
+    }
+
+    // Локальное хранилище пользователя
+    const KEYS = {
+      budgets: "tg_bp_budgets_v2",
+      expenses: "tg_bp_expenses_v2",
+      savings: "tg_bp_savings_v2",
+      debts: "tg_bp_debts_v2"
+    };
+
+    let budgets = JSON.parse(localStorage.getItem(KEYS.budgets) || "[]");
+    let expenses = JSON.parse(localStorage.getItem(KEYS.expenses) || "[]");
+    let savings = JSON.parse(localStorage.getItem(KEYS.savings) || "[]");
+    let debts = JSON.parse(localStorage.getItem(KEYS.debts) || "[]");
+
+    function saveAll() {
+      localStorage.setItem(KEYS.budgets, JSON.stringify(budgets));
+      localStorage.setItem(KEYS.expenses, JSON.stringify(expenses));
+      localStorage.setItem(KEYS.savings, JSON.stringify(savings));
+      localStorage.setItem(KEYS.debts, JSON.stringify(debts));
+    }
+
+    function uid() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function nowStr() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    let toastTimer;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "toast show" + (isError ? " error" : "");
+      haptic(isError ? "error" : "success");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = "toast"; }, 2400);
+    }
+
+    // Навигация между вкладками
+    function switchTab(tabName, btnEl) {
+      haptic("light");
+      document.querySelectorAll(".tab-view").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + tabName).classList.add("active");
+      btnEl.classList.add("active");
+
+      if (tabName === "expenses") renderExpensesTab();
+      if (tabName === "budgets") renderBudgets();
+      if (tabName === "savings") renderSavings();
+      if (tabName === "debts") renderDebts();
+      if (tabName === "history") renderHistoryTab();
+    }
+
+    // ==================== 1. ЗАТРАТЫ ====================
+    function renderExpensesTab() {
+      const sel = document.getElementById("exp-category");
+      const banner = document.getElementById("no-cat-banner");
+      const btn = document.getElementById("btn-add-expense");
+
+      if (budgets.length === 0) {
+        banner.style.display = "block";
+        sel.innerHTML = "<option value=''>Нет категорий</option>";
+        sel.disabled = true;
+        btn.disabled = true;
+        btn.style.opacity = "0.5";
+      } else {
+        banner.style.display = "none";
+        sel.disabled = false;
+        btn.disabled = false;
+        btn.style.opacity = "1";
+        const prev = sel.value;
+        sel.innerHTML = budgets.map(b => `<option value="${b.id}">${b.name} (${b.currency})</option>`).join("");
+        if (budgets.some(b => b.id === prev)) sel.value = prev;
+        syncExpenseCurrency();
+      }
+    }
+
+    function syncExpenseCurrency() {
+      const catId = document.getElementById("exp-category").value;
+      const found = budgets.find(b => b.id === catId);
+      if (found) document.getElementById("exp-currency").value = found.currency;
+    }
+
+    document.getElementById("exp-category").addEventListener("change", syncExpenseCurrency);
+
+    function addExpense() {
+      if (budgets.length === 0) return showToast("Сначала создайте категорию", true);
+      const catId = document.getElementById("exp-category").value;
+      const amount = parseFloat(document.getElementById("exp-amount").value);
+      const currency = document.getElementById("exp-currency").value;
+      const comment = document.getElementById("exp-comment").value.trim() || "Без комментария";
+
+      if (!amount || amount <= 0) return showToast("Введите сумму больше нуля", true);
+
+      expenses.unshift({
+        id: uid(),
+        categoryId: catId,
+        amount: Math.round(amount * 100) / 100,
+        currency,
+        comment,
+        timestamp: nowStr()
+      });
+      saveAll();
+      document.getElementById("exp-amount").value = "";
+      document.getElementById("exp-comment").value = "";
+      showToast(`Списано ${amount.toFixed(2)} ${currency}`);
+    }
+
+    // ==================== 2. БЮДЖЕТЫ ====================
+    function createBudget() {
+      const name = document.getElementById("cat-name").value.trim();
+      const limit = parseFloat(document.getElementById("cat-limit").value);
+      const currency = document.getElementById("cat-currency").value;
+
+      if (!name) return showToast("Введите название категории", true);
+      if (!limit || limit <= 0) return showToast("Введите корректный лимит", true);
+
+      budgets.push({ id: uid(), name, limit: Math.round(limit * 100) / 100, currency });
+      saveAll();
+      document.getElementById("cat-name").value = "";
+      document.getElementById("cat-limit").value = "";
+      renderBudgets();
+      showToast(`Категория «${name}» создана`);
+    }
+
+    function deleteBudget(id) {
+      budgets = budgets.filter(b => b.id !== id);
+      expenses = expenses.filter(e => e.categoryId !== id);
+      saveAll();
+      renderBudgets();
+      showToast("Категория удалена");
+    }
+
+    function renderBudgets() {
+      const list = document.getElementById("budgets-list");
+      if (budgets.length === 0) {
+        list.innerHTML = `<div class="empty-state">У вас пока нет созданных бюджетов.</div>`;
+        return;
+      }
+
+      list.innerHTML = budgets.map(b => {
+        const spent = expenses
+          .filter(e => e.categoryId === b.id)
+          .reduce((acc, e) => acc + convertCurrency(e.amount, e.currency, b.currency), 0);
+        const rem = b.limit - spent;
+        const pct = Math.round((spent / b.limit) * 100);
+        const fillPct = Math.min(Math.max(pct, 0), 100);
+        const isOver = rem < 0;
+
+        return `
+          <div class="card" style="border-color:${isOver ? '#f43f5e' : 'var(--border)'}">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="font-size:17px; font-weight:800;">${b.name}</div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="badge" style="background:${isOver ? 'rgba(244,63,94,0.15)' : 'rgba(59,130,246,0.15)'}; color:${isOver ? '#f43f5e' : '#3b82f6'};">${pct}%</span>
+                <button class="btn-icon-del" onclick="deleteBudget('${b.id}')">🗑️</button>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--subtext); margin-top:8px;">
+              <span>Лимит: ${b.limit.toFixed(2)} ${b.currency}</span>
+              <span>Потрачено: ${spent.toFixed(2)} ${b.currency}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${fillPct}%; background:${isOver ? '#f43f5e' : 'linear-gradient(90deg,#2563eb,#06b6d4)'};"></div>
+            </div>
+            <div style="font-size:15px; font-weight:800; color:${isOver ? '#f43f5e' : '#10b981'};">
+              Остаток: ${rem.toFixed(2)} ${b.currency}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== 3. НАКОПЛЕНИЯ ====================
+    let activeGoalId = null;
+    let activeGoalDeposit = true;
+
+    function createGoal() {
+      const name = document.getElementById("goal-name").value.trim();
+      const target = parseFloat(document.getElementById("goal-target").value);
+      const currency = document.getElementById("goal-currency").value;
+
+      if (!name) return showToast("Введите название цели", true);
+      if (!target || target <= 0) return showToast("Введите целевую сумму", true);
+
+      savings.push({ id: uid(), name, target: Math.round(target * 100) / 100, saved: 0, currency, logs: [] });
+      saveAll();
+      document.getElementById("goal-name").value = "";
+      document.getElementById("goal-target").value = "";
+      renderSavings();
+      showToast(`Цель «${name}» создана`);
+    }
+
+    function deleteGoal(id) {
+      savings = savings.filter(g => g.id !== id);
+      saveAll();
+      renderSavings();
+      showToast("Цель удалена");
+    }
+
+    function openGoalModal(id, isDeposit) {
+      const g = savings.find(x => x.id === id);
+      if (!g) return;
+      activeGoalId = id;
+      activeGoalDeposit = isDeposit;
+      document.getElementById("modal-title").textContent = (isDeposit ? "Пополнить: " : "Взять из: ") + g.name;
+      document.getElementById("modal-currency").value = g.currency;
+      document.getElementById("modal-amount").value = "";
+      document.getElementById("modal-note").value = "";
+      document.getElementById("modal-confirm-btn").className = "btn btn-sm " + (isDeposit ? "btn-savings" : "btn-debts");
+      document.getElementById("modal-confirm-btn").textContent = isDeposit ? "Добавить" : "Взять";
+      document.getElementById("goal-modal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("goal-modal").classList.remove("open");
+    }
+
+    function confirmGoalAction() {
+      const g = savings.find(x => x.id === activeGoalId);
+      if (!g) return;
+      const val = parseFloat(document.getElementById("modal-amount").value);
+      const curr = document.getElementById("modal-currency").value;
+      const note = document.getElementById("modal-note").value.trim() || (activeGoalDeposit ? "Пополнение" : "Снятие");
+
+      if (!val || val <= 0) return showToast("Введите сумму больше нуля", true);
+      const converted = convertCurrency(val, curr, g.currency);
+
+      if (!activeGoalDeposit && converted > g.saved + 0.009) {
+        return showToast(`Недостаточно средств (${g.saved.toFixed(2)} ${g.currency})`, true);
+      }
+
+      if (activeGoalDeposit) {
+        g.saved = Math.round((g.saved + converted) * 100) / 100;
+      } else {
+        g.saved = Math.max(0, Math.round((g.saved - converted) * 100) / 100);
+      }
+
+      g.logs.unshift({
+        sign: activeGoalDeposit ? "+" : "-",
+        amount: val,
+        currency: curr,
+        note,
+        time: nowStr().slice(0, 5)
+      });
+      g.logs = g.logs.slice(0, 5);
+
+      saveAll();
+      closeModal();
+      renderSavings();
+      showToast(`${activeGoalDeposit ? "Добавлено" : "Взято"} ${val.toFixed(2)} ${curr}`);
+    }
+
+    function renderSavings() {
+      const totalByn = savings.reduce((acc, g) => acc + convertCurrency(g.saved, g.currency, "BYN"), 0);
+      document.getElementById("total-savings-val").textContent = `${totalByn.toFixed(2)} BYN`;
+
+      const list = document.getElementById("savings-list");
+      if (savings.length === 0) {
+        list.innerHTML = `<div class="empty-state">Создайте цель: например, «На море» или «Отпуск».</div>`;
+        return;
+      }
+
+      list.innerHTML = savings.map(g => {
+        const pct = Math.round((g.saved / g.target) * 100);
+        const fillPct = Math.min(Math.max(pct, 0), 100);
+        const logsHtml = (g.logs || []).slice(0, 3).map(l => `
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--subtext); margin-top:4px;">
+            <span>${l.time} • ${l.note}</span>
+            <span style="font-weight:700; color:${l.sign === '+' ? '#10b981' : '#f59e0b'};">${l.sign}${l.amount.toFixed(2)} ${l.currency}</span>
+          </div>
+        `).join("");
+
+        return `
+          <div class="card">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div>
+                <div style="font-size:17px; font-weight:800;">${g.saved >= g.target ? '🏆 ' : ''}${g.name}</div>
+                <div style="font-size:12px; color:var(--subtext);">Накоплено ${pct}% из цели</div>
+              </div>
+              <button class="btn-icon-del" onclick="deleteGoal('${g.id}')">🗑️</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:10px;">
+              <span style="font-size:20px; font-weight:800; color:#10b981;">${g.saved.toFixed(2)} ${g.currency}</span>
+              <span style="font-size:13px; color:var(--subtext);">цель: ${g.target.toFixed(2)} ${g.currency}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${fillPct}%; background:linear-gradient(90deg,#0d9488,#10b981);"></div>
+            </div>
+            <div class="form-row" style="margin-bottom:0; margin-top:10px;">
+              <button class="btn btn-savings btn-sm" onclick="openGoalModal('${g.id}', true)">➕ Пополнить</button>
+              <button class="btn btn-outline btn-sm" onclick="openGoalModal('${g.id}', false)">➖ Взять</button>
+            </div>
+            ${logsHtml ? `<div style="border-top:1px solid var(--border); margin-top:10px; padding-top:6px;">${logsHtml}</div>` : ''}
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== 4. ДОЛГИ ====================
+    let currentDebtType = "to_me"; // "to_me" (мне должны) | "by_me" (я должен)
+    let currentDebtFilter = "all";
+
+    function setDebtType(type) {
+      haptic("light");
+      currentDebtType = type;
+      document.getElementById("seg-to-me").className = "seg-btn" + (type === "to_me" ? " active-to-me" : "");
+      document.getElementById("seg-by-me").className = "seg-btn" + (type === "by_me" ? " active-by-me" : "");
+      document.getElementById("debt-person-label").textContent =
+        type === "to_me" ? "Кто должен (Имя / Фамилия)" : "Кому я должен (Имя / Фамилия)";
+    }
+
+    function setDebtFilter(filter) {
+      haptic("light");
+      currentDebtFilter = filter;
+      document.getElementById("filter-debt-all").className = "seg-btn" + (filter === "all" ? " active-to-me" : "");
+      document.getElementById("filter-debt-to-me").className = "seg-btn" + (filter === "to_me" ? " active-to-me" : "");
+      document.getElementById("filter-debt-by-me").className = "seg-btn" + (filter === "by_me" ? " active-by-me" : "");
+      renderDebts();
+    }
+
+    function addDebt() {
+      const person = document.getElementById("debt-person").value.trim();
+      const amount = parseFloat(document.getElementById("debt-amount").value);
+      const currency = document.getElementById("debt-currency").value;
+      const reason = document.getElementById("debt-reason").value.trim() || "Без указания причины";
+
+      if (!person) return showToast("Укажите имя или фамилию", true);
+      if (!amount || amount <= 0) return showToast("Введите сумму долга", true);
+
+      debts.unshift({
+        id: uid(),
+        type: currentDebtType,
+        person,
+        amount: Math.round(amount * 100) / 100,
+        currency,
+        reason,
+        timestamp: nowStr()
+      });
+
+      saveAll();
+      document.getElementById("debt-person").value = "";
+      document.getElementById("debt-amount").value = "";
+      document.getElementById("debt-reason").value = "";
+      renderDebts();
+      showToast("Запись о долге добавлена");
+    }
+
+    function closeDebt(id) {
+      debts = debts.filter(d => d.id !== id);
+      saveAll();
+      renderDebts();
+      showToast("Долг закрыт");
+    }
+
+    function renderDebts() {
+      const toMeByn = debts
+        .filter(d => d.type === "to_me")
+        .reduce((acc, d) => acc + convertCurrency(d.amount, d.currency, "BYN"), 0);
+      const byMeByn = debts
+        .filter(d => d.type === "by_me")
+        .reduce((acc, d) => acc + convertCurrency(d.amount, d.currency, "BYN"), 0);
+
+      document.getElementById("sum-owed-to-me").textContent = `${toMeByn.toFixed(2)} BYN`;
+      document.getElementById("sum-owed-by-me").textContent = `${byMeByn.toFixed(2)} BYN`;
+
+      const filtered = debts.filter(d => currentDebtFilter === "all" || d.type === currentDebtFilter);
+      const list = document.getElementById("debts-list");
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="empty-state">Активных долгов в этом списке нет.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(d => {
+        const isToMe = d.type === "to_me";
+        return `
+          <div class="card" style="border-left: 4px solid ${isToMe ? '#10b981' : '#f43f5e'};">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div>
+                <span class="badge" style="background:${isToMe ? 'rgba(16,185,129,0.15)' : 'rgba(244,63,94,0.15)'}; color:${isToMe ? '#10b981' : '#f43f5e'};">
+                  ${isToMe ? '🟢 Мне должен(на)' : '🔴 Я должен(на)'}
+                </span>
+                <div style="font-size:17px; font-weight:800; margin-top:6px;">${d.person}</div>
+                <div style="font-size:13px; color:var(--text); margin-top:3px;">💬 ${d.reason}</div>
+                <div style="font-size:11px; color:var(--subtext); margin-top:4px;">${d.timestamp}</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:17px; font-weight:800; color:${isToMe ? '#10b981' : '#f43f5e'};">
+                  ${d.amount.toFixed(2)} ${d.currency}
+                </div>
+                <button class="btn btn-outline btn-sm" style="margin-top:8px; padding:6px 10px; font-size:12px;" onclick="closeDebt('${d.id}')">
+                  ✅ ${isToMe ? 'Вернули' : 'Отдал'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== 5. ИСТОРИЯ ====================
+    function renderHistoryTab() {
+      const sel = document.getElementById("history-filter");
+      const prev = sel.value || "ALL";
+      sel.innerHTML = `<option value="ALL">Все категории</option>` +
+        budgets.map(b => `<option value="${b.id}">${b.name}</option>`).join("");
+      sel.value = (prev === "ALL" || budgets.some(b => b.id === prev)) ? prev : "ALL";
+      renderHistory();
+    }
+
+    function deleteExpense(id) {
+      expenses = expenses.filter(e => e.id !== id);
+      saveAll();
+      renderHistory();
+      showToast("Запись удалена");
+    }
+
+    function renderHistory() {
+      const filter = document.getElementById("history-filter").value || "ALL";
+      const catMap = Object.fromEntries(budgets.map(b => [b.id, b.name]));
+      const filtered = expenses.filter(e => filter === "ALL" || e.categoryId === filter);
+      const list = document.getElementById("history-list");
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="empty-state">Операций пока нет.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(e => `
+        <div class="card" style="padding:13px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div style="flex:1;">
+            <div style="font-size:15px; font-weight:800;">${catMap[e.categoryId] || 'Удаленная категория'}</div>
+            <div style="font-size:13px; margin-top:2px;">${e.comment}</div>
+            <div style="font-size:11px; color:var(--subtext); margin-top:3px;">${e.timestamp}</div>
+          </div>
+          <div style="font-size:15px; font-weight:800; color:#f43f5e;">-${e.amount.toFixed(2)} ${e.currency}</div>
+          <button class="btn-icon-del" onclick="deleteExpense('${e.id}')">🗑️</button>
+        </div>
+      `).join("");
+    }
+
+    // Стартовый рендер
+    renderExpensesTab();
+  </script>
+</body>
+</html>
