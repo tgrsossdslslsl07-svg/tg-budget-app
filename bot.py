@@ -8,7 +8,6 @@ from aiogram.types import LabeledPrice, PreCheckoutQuery
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "0").strip())
-# Очищаем URL от лишних слэшей и /rest/v1, если они случайно попали в переменную
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/").replace("/rest/v1", "")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 PRO_PRICE_STARS = 100
@@ -26,28 +25,25 @@ def sb_headers():
 
 async def db_add_pro(user_id: int | None = None, username: str | None = None) -> tuple[bool, str]:
     if not SUPABASE_URL or not SUPABASE_KEY:
-        return False, "Не заданы SUPABASE_URL или SUPABASE_KEY в настройках Render."
-
+        return False, "Не заданы SUPABASE_URL или SUPABASE_KEY в Render."
     payload = {}
     if user_id:
         payload["user_id"] = user_id
     if username:
         payload["username"] = username.lstrip("@").lower()
     if not payload:
-        return False, "Пустые данные пользователя."
-
-    on_conflict = "user_id" if user_id and not username else ("username" if username and not user_id else "user_id")
+        return False, "Пустые данные."
+    on_conflict = "user_id" if user_id and not username else "username"
     url = f"{SUPABASE_URL}/rest/v1/pro_users?on_conflict={on_conflict}"
-
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(url, headers=sb_headers(), json=payload) as resp:
                 text = await resp.text()
                 if resp.status in (200, 201):
                     return True, "OK"
-                return False, f"Ошибка Supabase ({resp.status}): {text}"
+                return False, f"Ошибка ({resp.status}): {text}"
     except Exception as e:
-        return False, f"Ошибка соединения: {e}"
+        return False, str(e)
 
 async def db_remove_pro(target: str) -> tuple[bool, str]:
     clean = target.lstrip("@").lower()
@@ -71,7 +67,6 @@ async def db_check_pro(user_id: str, username: str) -> bool:
         filters.append(f"username.eq.{clean}")
     if not filters:
         return False
-
     query = f"{SUPABASE_URL}/rest/v1/pro_users?or=({','.join(filters)})&select=id"
     try:
         async with aiohttp.ClientSession() as session:
@@ -82,7 +77,6 @@ async def db_check_pro(user_id: str, username: str) -> bool:
     except Exception:
         pass
     return False
-
 async def db_list_pro() -> tuple[list, str]:
     url = f"{SUPABASE_URL}/rest/v1/pro_users?select=user_id,username"
     try:
@@ -104,18 +98,16 @@ async def cmd_add_pro(message: types.Message):
         return
     parts = message.text.split()
     if len(parts) < 2:
-        return await message.answer("⚠️ Пример: `/addpro @username` или `/addpro 123456789`", parse_mode="Markdown")
-
+        return await message.answer("⚠️ Пример: /addpro @username или /addpro 123456789")
     target = parts[1].lstrip("@").lower()
     if target.isdigit():
         ok, err = await db_add_pro(user_id=int(target))
     else:
         ok, err = await db_add_pro(username=target)
-
     if ok:
-        await message.answer(f"✅ Пользователю **{parts[1]}** выдан **PRO навсегда**!", parse_mode="Markdown")
+        await message.answer(f"✅ Пользователю {parts[1]} выдан PRO навсегда!")
     else:
-        await message.answer(f"❌ Не удалось сохранить в базу:\n`{err}`", parse_mode="Markdown")
+        await message.answer(f"❌ Ошибка записи в Supabase:\n{err}")
 
 @dp.message(Command("delpro"))
 async def cmd_del_pro(message: types.Message):
@@ -123,12 +115,12 @@ async def cmd_del_pro(message: types.Message):
         return
     parts = message.text.split()
     if len(parts) < 2:
-        return await message.answer("⚠️ Пример: `/delpro @username`", parse_mode="Markdown")
+        return await message.answer("⚠️ Пример: /delpro @username")
     ok, err = await db_remove_pro(parts[1])
     if ok:
-        await message.answer(f"🚫 У пользователя **{parts[1]}** снят PRO-доступ.", parse_mode="Markdown")
+        await message.answer(f"🚫 У пользователя {parts[1]} снят PRO-доступ.")
     else:
-        await message.answer(f"❌ Ошибка: `{err}`", parse_mode="Markdown")
+        await message.answer(f"❌ Ошибка: {err}")
 
 @dp.message(Command("prolist"))
 async def cmd_pro_list(message: types.Message):
@@ -136,15 +128,15 @@ async def cmd_pro_list(message: types.Message):
         return
     rows, err = await db_list_pro()
     if err != "OK":
-        return await message.answer(f"❌ Ошибка чтения базы:\n`{err}`", parse_mode="Markdown")
+        return await message.answer(f"❌ Ошибка чтения Supabase:\n{err}")
     if not rows:
         return await message.answer("Список PRO-пользователей пуст.")
     lines = []
     for r in rows:
         u = f"@{r['username']}" if r.get("username") else ""
-        i = f"ID: `{r['user_id']}`" if r.get("user_id") else ""
+        i = f"ID: {r['user_id']}" if r.get("user_id") else ""
         lines.append(f"• {u} {i}".strip())
-    await message.answer("👑 **Активные PRO:**\n" + "\n".join(lines), parse_mode="Markdown")
+    await message.answer("👑 Активные PRO:\n" + "\n".join(lines))
 
 @dp.pre_checkout_query()
 async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery):
@@ -154,7 +146,7 @@ async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery):
 async def process_successful_payment(message: types.Message):
     u = message.from_user
     await db_add_pro(user_id=u.id, username=u.username)
-    await message.answer("🎉 **Оплата прошла успешно!** Вам открыт **PRO-доступ навсегда**!", parse_mode="Markdown")
+    await message.answer("🎉 Оплата прошла успешно! Вам открыт PRO-доступ навсегда!")
 
 async def check_pro_handler(request):
     user_id = request.query.get("user_id", "")
