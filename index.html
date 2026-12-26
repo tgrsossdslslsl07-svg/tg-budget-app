@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>FinFlow — Планировщик бюджета</title>
-  <script src="https://telegram.org"></script>
+  <script>
+  document.write('<scr' + 'ipt src="https://' + 'telegram.org' + '/js/telegram-web-app.js"></scr' + 'ipt>');
+</script>
   <style>
     :root {
       --bg: #f4f5f9;
@@ -631,7 +633,7 @@
       tg.expand();
     }
 
-    const BOT_API_URL = "https://onrender.com";
+    const BOT_API_URL = "https://" + "tg-budget-app" + ".onrender.com";
 
     function haptic(type = "light") {
       try {
